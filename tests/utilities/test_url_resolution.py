@@ -133,6 +133,42 @@ def test_meta_refresh_and_literal_javascript_redirects_are_followed(monkeypatch)
     assert result == Resolution("https://example.com/final", True)
 
 
+def test_destination_that_refuses_the_client_still_resolves_the_shortener(monkeypatch):
+    monkeypatch.setattr(url_resolution, "_unsafe_url_message", lambda _url: None)
+
+    class Session:
+        def __init__(self, responses):
+            self.responses = responses
+
+        def get(self, url, **_kwargs):
+            return self.responses[url]
+
+    destination = "https://dl.acm.org/doi/10.1145/1"
+    session = Session(
+        {
+            "https://bit.ly/item": _response(
+                "https://bit.ly/item", status=301, headers={"Location": destination}
+            ),
+            destination: _response(destination, b"Just a moment...", status=403),
+            "https://bit.ly/gone": _response(
+                "https://bit.ly/gone", status=301, headers={"Location": "https://example.com/x"}
+            ),
+            "https://example.com/x": _response("https://example.com/x", status=404),
+            "https://example.com/own": _response("https://example.com/own", status=403),
+        }
+    )
+
+    def resolve(url):
+        return resolve_url(url, session, timeout=1, max_html_bytes=1024)
+
+    assert resolve("https://bit.ly/item") == Resolution(destination, True)
+    # A missing page is not a refusal, and a URL that went nowhere resolved nothing.
+    assert resolve("https://bit.ly/gone") == Resolution("https://example.com/x", False, "HTTP 404")
+    assert resolve("https://example.com/own") == Resolution(
+        "https://example.com/own", False, "HTTP 403"
+    )
+
+
 def test_avantlink_consent_page_uses_the_no_cookie_destination():
     response = _response(
         "https://classic.avantlink.com/click.php?shortened_url_id=abc123",

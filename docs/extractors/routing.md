@@ -27,7 +27,8 @@ parsers in this order:
 4. ordinary public HTML or PDF, handled by the generic `document` handler
 
 A recognized shortener is resolved once, after the first specialized pass, and its destination is
-routed once more. The function returns the handler, the canonical identity, the source and routed
+routed once more. A destination that refuses the request (401, 403, 429) still counts as resolved: the
+chain has already named it, and reading it is the extractor's job. The function returns the handler, the canonical identity, the source and routed
 URLs, and a typed provider reference.
 
 ## `url-extract`

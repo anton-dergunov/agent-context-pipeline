@@ -187,6 +187,9 @@ SHORTENER_HOSTS = frozenset(
 )
 SHORTENER_HOST_SUFFIXES = (".trib.al", ".safelinks.protection.outlook.com")
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+# A page that refuses an automated client (bot challenge, sign-in wall, rate
+# limit) still has an address: once a chain reaches it, the redirect is done.
+REFUSAL_STATUSES = frozenset({401, 403, 429})
 HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
 MAX_TITLE_CHARACTERS = 500
 GENERIC_ERROR_TITLES = frozenset(
@@ -503,6 +506,15 @@ def resolve_url(
                         )
                     current = urljoin(network_url, location)
                     continue
+                if (
+                    response.status_code in REFUSAL_STATUSES
+                    and network_url != original
+                    and not is_redirector_url(network_url)
+                ):
+                    # Resolution means finding the destination, not reading it:
+                    # dl.acm.org behind lnkd.in answers a script with a Cloudflare
+                    # 403 and a browser with the paper. Both name the same page.
+                    return Resolution(network_url, True)
                 if response.status_code >= 400:
                     return Resolution(network_url, False, f"HTTP {response.status_code}")
                 body = _read_response_body(response, max_html_bytes)
