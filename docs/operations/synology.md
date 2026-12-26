@@ -141,12 +141,22 @@ esac
 DOCKER="/usr/local/bin/docker"
 COMPOSE="$PROJECT_DIR/compose.yaml"
 
-echo "==> Building and starting $1"
+echo "==> Building $1"
 
 "$DOCKER" compose \
     -f "$COMPOSE" \
     --project-directory "$PROJECT_DIR" \
-    up -d --build
+    build
+
+# Without this, DSM emails that the container "stopped unexpectedly".
+rm -f "/var/packages/ContainerManager/etc/$1.config"
+
+echo "==> Starting $1"
+
+"$DOCKER" compose \
+    -f "$COMPOSE" \
+    --project-directory "$PROJECT_DIR" \
+    up -d
 
 echo "==> Status"
 
@@ -162,6 +172,11 @@ chmod 755 /usr/local/sbin/deploy-container
 ```
 
 The script accepts only the one named deployment.
+
+The `rm` deletes Container Manager's profile of this one container. DSM writes a profile for every
+container it starts, which after a NAS restart is all of them, and emails about any stop it did not
+make itself while the profile is there, whatever the exit code. The cost is that a real crash is not
+emailed either until the next NAS restart; `restart: unless-stopped` still brings the container back.
 
 ### The sudo rule
 
